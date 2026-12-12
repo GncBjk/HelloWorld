@@ -1,0 +1,59 @@
+# sahibinden.com tarama ayarları.
+# URL'leri tarayıcıda açıp doğru seri sayfasına gittiğini kontrol edin. İsterseniz
+# sitede filtre (şehir, vites vb.) seçip adres çubuğundaki URL'yi buraya yapıştırın;
+# fiyat, sıralama ve sayfa parametrelerini bot kendisi ekler.
+
+[ayarlar]
+bekleme_min_sn = 8            # İki sayfa arasında en az bekleme
+bekleme_max_sn = 20           # İki sayfa arasında en çok bekleme
+gunluk_sayfa_butcesi = 300    # Bir günde siteye gidilecek en fazla sayfa (arama + detay)
+sayfa_boyutu = 50
+sorgu_basina_max_sayfa = 20   # Site bir arama için sınırlı sayfa gösterir
+artimli_max_sayfa = 5         # Günlük taramada en yeni ilanlardan en çok kaç sayfa
+ilan_detayi = true            # Yeni ilanların detayını (hasar, tramer, vites) oku
+calisma_basina_max_detay = 150
+
+[[arama]]
+ad = "egea"
+marka = "Fiat"
+seri = "Egea"
+url = "https://www.sahibinden.com/fiat-egea"
+fiyat_min = 500000
+fiyat_max = 1000000
+bant_genisligi = 25000        # Çok ilanlı modelde dar bant
+
+[[arama]]
+ad = "clio"
+marka = "Renault"
+seri = "Clio"
+url = "https://www.sahibinden.com/renault-clio"
+fiyat_min = 500000
+fiyat_max = 1000000
+bant_genisligi = 25000
+
+[[arama]]
+ad = "corolla"
+marka = "Toyota"
+seri = "Corolla"
+url = "https://www.sahibinden.com/toyota-corolla"
+fiyat_min = 500000
+fiyat_max = 1000000
+bant_genisligi = 50000
+
+[[arama]]
+ad = "civic"
+marka = "Honda"
+seri = "Civic"
+url = "https://www.sahibinden.com/honda-civic"
+fiyat_min = 500000
+fiyat_max = 1000000
+bant_genisligi = 50000
+
+[[arama]]
+ad = "i20"
+marka = "Hyundai"
+seri = "i20"
+url = "https://www.sahibinden.com/hyundai-i20"
+fiyat_min = 500000
+fiyat_max = 1000000
+bant_genisligi = 50000

@@ -7,10 +7,11 @@ name = "firsat"
 version = "0.1.0"
 description = "İkinci el araç ilanlarını kendi referans verisiyle değerleyip fırsatları bildiren bot"
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["beautifulsoup4>=4.12"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+toplayici = ["playwright>=1.40"]
 
 [project.scripts]
 firsat = "firsat.cli:main"

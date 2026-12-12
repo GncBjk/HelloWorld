@@ -41,6 +41,7 @@ class Listing:
     listed_at: date | None = None
     url: str = ""
     title: str = ""
+    description: str = ""          # Telefonları maskelenmiş ilan açıklaması
 
     @property
     def key(self) -> str:

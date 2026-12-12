@@ -79,7 +79,13 @@ def cmd_scan(args) -> None:
     conn = db.connect(args.db)
     notifier = default_notifier()
     sent = 0
-    for row in conn.execute("SELECT * FROM listings WHERE status = 'active'").fetchall():
+    # sahibinden ilanlarında hasar bilgisi detay sayfasından gelir; detayı okunmamış
+    # ilan hasarsız sanılıp yanlışlıkla "fırsat" çıkmasın diye bildirilmez.
+    rows = conn.execute(
+        "SELECT * FROM listings WHERE status = 'active' "
+        "AND (detail_fetched = 1 OR source != 'sahibinden')"
+    ).fetchall()
+    for row in rows:
         ref = load_reference(conn, row["model_key"], row["year"])
         if ref is None:
             continue
@@ -107,6 +113,64 @@ def cmd_scan(args) -> None:
         sent += 1
     conn.commit()
     print(f"{sent} bildirim gönderildi.")
+
+
+def cmd_collect(args) -> None:
+    from .collectors.sahibinden import (
+        BrowserFetcher, Blocked, BudgetExhausted, SahibindenScanner, UnrecognizedPage,
+        load_config,
+    )
+
+    conn = db.connect(args.db)
+    config = load_config(args.config)
+    if args.only:
+        config.searches = [s for s in config.searches if s.name in args.only.split(",")]
+    with BrowserFetcher(args.profile, headless=args.headless) as fetcher:
+        scanner = SahibindenScanner(conn, fetcher, config, interactive=not args.unattended,
+                                    debug_dir=args.debug_dir)
+        try:
+            stats = scanner.run_full() if args.mode == "full" else scanner.run_incremental()
+        except BudgetExhausted:
+            print("Günlük sayfa bütçesi doldu; kalan iş bir sonraki çalıştırmada devam edecek.")
+        except Blocked as exc:
+            print(f"Site doğrulama/engel gösterdi, tarama durduruldu: {exc}")
+        except UnrecognizedPage as exc:
+            print(f"Sayfa tanınamadı, seçiciler güncellenmeli: {exc}")
+        finally:
+            conn.commit()
+        stats = scanner.stats
+    print(f"Sayfa: {stats.pages}, yeni: {stats.new}, güncellenen: {stats.updated}, "
+          f"detay: {stats.details}, kalktı: {stats.removed}")
+    for w in stats.warnings:
+        print("UYARI:", w)
+    if args.then_scan:
+        cmd_build_reference(argparse.Namespace(db=args.db, as_of=None))
+        cmd_scan(args)
+
+
+def cmd_parse_html(args) -> None:
+    """Kaydedilmiş bir sahibinden sayfasından neyin okunduğunu gösterir (seçici testi)."""
+    from .collectors.sahibinden_parse import page_state, parse_detail_page, parse_search_page
+
+    html = open(args.path, encoding="utf-8").read()
+    rows = parse_search_page(html)
+    if rows:
+        print(f"Arama sayfası ({page_state(html)}): {len(rows)} ilan")
+        for r in rows[: args.limit]:
+            print(f"  {r.source_id} | {r.trim or '?'} | {r.year} | {r.km} km | "
+                  f"{r.price} TL | {r.color} | {r.city} | {r.listed_at} | {r.title[:40]}")
+        return
+    d = parse_detail_page(html)
+    if d.info:
+        print("Detay sayfası:")
+        for k, v in d.info.items():
+            print(f"  {k}: {v}")
+        print(f"  Fiyat: {d.price}")
+        print(f"  Boyalı: {d.painted_parts}, Değişen: {d.replaced_parts}, Tramer: {d.tramer_tl}, "
+              f"Ağır hasar: {d.heavy_damage} (kaynak: {d.damage_source})")
+        print(f"  Açıklama: {d.description[:300]}")
+        return
+    print(f"Tanınmadı (durum: {page_state(html)}). Seçiciler güncellenmeli.")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -144,6 +208,26 @@ def build_parser() -> argparse.ArgumentParser:
 
     s = sub.add_parser("scan", help="Aktif ilanları tara ve fırsatları bildir")
     s.set_defaults(func=cmd_scan)
+
+    s = sub.add_parser("collect", help="sahibinden.com'dan ilan topla (kendi bilgisayarınızda)")
+    s.add_argument("--config", default="aramalar.toml")
+    s.add_argument("--mode", choices=["full", "incremental"], default="incremental",
+                   help="full: tüm ilanlar (birkaç güne yayılabilir), incremental: sadece yeniler")
+    s.add_argument("--only", help="Sadece bu aramalar, ör. egea,clio")
+    s.add_argument("--profile", default="~/.firsat/tarayici", help="Tarayıcı profil klasörü")
+    s.add_argument("--headless", action="store_true", help="Tarayıcı penceresini gösterme")
+    s.add_argument("--unattended", action="store_true",
+                   help="Gözetimsiz: doğrulama çıkarsa beklemeden dur (zamanlanmış görevler için)")
+    s.add_argument("--debug-dir", default="debug_html",
+                   help="Tanınmayan/engel sayfalarının kaydedileceği klasör")
+    s.add_argument("--then-scan", action="store_true",
+                   help="Bitince referansı yeniden hesapla ve fırsatları bildir")
+    s.set_defaults(func=cmd_collect)
+
+    s = sub.add_parser("parse-html", help="Kaydedilmiş sayfadan okunan alanları göster")
+    s.add_argument("path")
+    s.add_argument("--limit", type=int, default=10)
+    s.set_defaults(func=cmd_parse_html)
     return p
 
 

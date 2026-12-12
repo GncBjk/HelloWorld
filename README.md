@@ -73,17 +73,78 @@ değişkenlerini ayarlayın. Ayarlanmazsa bildirimler konsola yazılır.
 
 | Toplayıcı | Durum |
 |---|---|
-| `CsvCollector` | Hazır. Elle derlenen veri ve testler için. |
-| `SahibindenCollector` | **Henüz yazılmadı.** Sitenin kullanım koşulları otomatik erişimi kısıtlıyor ve site veri merkezi IP'lerini engelliyor. Plan: kullanıcının kendi bilgisayarında, düşük hızda, seçili modellerle sınırlı tarama ve sitenin "Aramayı Kaydet" bildirimleri. Kişisel veri (isim, telefon) saklanmayacak. |
+| `CsvCollector` | Elle derlenen veri ve testler için. |
+| sahibinden.com (`firsat collect`) | Hazır. Seçiciler canlı sitede henüz doğrulanmadı; ilk çalıştırmada aşağıdaki kontrolü yapın. |
 
 `data/` altındaki örnek veriler Aralık 2026'da web aramasıyla derlendi.
 İlanların hâlâ yayında olduğu doğrulanmadı. Tarihi bilinmeyen ilanlara yaklaşık
 bir tarih (2026-11-01) verildi.
 
+### sahibinden.com toplayıcısı
+
+**Kendi bilgisayarınızda** çalışır, bulut sunucudan çalışmaz (site veri merkezi
+IP'lerini engelliyor). Davranışı:
+
+- **Gerçek tarayıcı:** Görünür bir Chromium penceresi açar, profil
+  `~/.firsat/tarayici` klasöründe kalır.
+- **İnsan hızı:** Sayfalar arasında 8–20 sn bekler. Günde en fazla 300 sayfa
+  açar (arama ve detay sayfaları birlikte). Tüm ayarlar `aramalar.toml` içinde.
+- **Doğrulama sayfası:** Bot atlatmaya çalışmaz. Etkileşimli modda sizden
+  pencerede çözmenizi bekler. `--unattended` modunda taramayı durdurur.
+- **Kişisel veri:** Satıcı adı ve telefon okunmaz, açıklamadaki telefonlar
+  maskelenir.
+- **Detay okunmamış ilanlar** (hasar bilgisi bilinmeyenler) fırsat olarak
+  bildirilmez.
+
+İki tarama modu var:
+
+| Mod | Ne yapar? | Ne zaman? |
+|---|---|---|
+| `--mode full` | Fiyat aralığını bantlara bölüp tüm ilanları gezer. Bütçe biterse ertesi gün kaldığı yerden devam eder. Döngü bitince, döngü boyunca hiç görülmeyen ilanları "kalktı" işaretler. | İlk kurulumda, sonra haftada bir |
+| `--mode incremental` | En yeni ilanların ilk sayfalarına bakar. Sayfadaki her ilan zaten biliniyorsa durur. | Her gün |
+
+**İlk kurulum:**
+
+```bash
+pip install -e ".[dev,toplayici]"
+playwright install chromium
+
+# 1) Seçici kontrolü: sahibinden.com'da bir Egea arama sayfasını ve bir ilan
+#    sayfasını tarayıcıdan "Farklı kaydet" (yalnızca HTML) ile kaydedin, sonra:
+firsat parse-html egea_arama.html
+firsat parse-html egea_ilan.html
+#    Yıl, km, fiyat, model ve hasar alanları doluysa hazırsınız. Boş geliyorsa
+#    HTML'yi paylaşın; firsat/collectors/sahibinden_parse.py içindeki SELECTORS
+#    güncellenir.
+
+# 2) Önce tek modelle deneyin
+firsat --db firsat.db collect --mode full --only egea
+
+# 3) Hepsi (birkaç güne yayılabilir; bütçe dolunca ertesi gün devam eder)
+firsat --db firsat.db collect --mode full
+```
+
+**Zamanlama:**
+
+```bash
+# Linux/macOS (crontab -e). Her gün 10:17'de artımlı tarama, pazar günü tam tarama,
+# ardından referans hesabı ve bildirim:
+17 10 * * 1-6 cd ~/HelloWorld && firsat --db firsat.db collect --unattended --then-scan
+17 10 * * 0   cd ~/HelloWorld && firsat --db firsat.db collect --mode full --unattended --then-scan
+```
+
+Windows'ta aynı komutlar Görev Zamanlayıcı ile çalıştırılabilir.
+
+**Bilinen sınırlar:**
+- Sıfır fiyat listesi olmayan modellerde eski ilanlar endekslenmez; zaman
+  ağırlığı (yarılanma süresi 60 gün) bu etkiyi azaltır.
+- Model anahtarı marka, seri ve paketten oluşur (ör. `fiat|egea|1.4 fire urban`).
+  Vites tipi ayrıca hesaba katılmıyor.
+
 ## Yol haritası
 
-1. sahibinden.com toplayıcısı (ilk tam tarama, ardından günlük artımlı tarama)
+1. Seçicileri canlı sayfalarla doğrulamak ve gerçek HTML'yi test örneği olarak eklemek
 2. İlan açıklamalarından boya, değişen ve tramer bilgisini LLM ile çıkarma
 3. Hasar ve donanım katsayılarını veriden öğrenme (robust regresyon), sonra LightGBM
 4. Kalkan ilanlardan satış süresi ve pazarlık payı tahmini
-5. Zamanlanmış çalışma (günlük tarama → referans hesabı → tarama ve bildirim)
+5. Vites tipini değerleme modeline eklemek
