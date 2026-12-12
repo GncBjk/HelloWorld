@@ -89,8 +89,11 @@ IP'lerini engelliyor). Davranışı:
   `~/.firsat/tarayici` klasöründe kalır.
 - **İnsan hızı:** Sayfalar arasında 8–20 sn bekler. Günde en fazla 300 sayfa
   açar (arama ve detay sayfaları birlikte). Tüm ayarlar `aramalar.toml` içinde.
-- **Doğrulama sayfası:** Bot atlatmaya çalışmaz. Etkileşimli modda sizden
-  pencerede çözmenizi bekler. `--unattended` modunda taramayı durdurur.
+- **Doğrulama sayfası:** Bot hiçbir şeye tıklamaz, atlatmaya çalışmaz.
+  15 sn arayla iki kez sayfanın kendiliğinden geçip geçmediğine bakar; geçerse
+  devam eder. Geçmezse bildirim (Telegram) gönderir, 6 saat siteye hiç istek
+  atmaz ve durur. Etkileşimli modda isterseniz pencerede kendiniz çözüp devam
+  ettirebilirsiniz.
 - **Kişisel veri:** Satıcı adı ve telefon okunmaz, açıklamadaki telefonlar
   maskelenir.
 - **Detay okunmamış ilanlar** (hasar bilgisi bilinmeyenler) fırsat olarak

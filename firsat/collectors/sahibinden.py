@@ -3,9 +3,11 @@
 Kişisel kullanım için, kullanıcının KENDİ bilgisayarında, insan hızında çalışır:
 
 * Sayfalar arasında rastgele 8–20 sn bekler ve günlük sayfa bütçesini aşmaz.
-* Gerçek (görünür) bir tarayıcı kullanır. Doğrulama veya engel sayfası çıkarsa
-  bunu atlatmaya çalışmaz: etkileşimli modda kullanıcıdan tarayıcıda çözmesini
-  ister, gözetimsiz modda taramayı durdurur.
+* Gerçek (görünür) bir tarayıcı kullanır. Doğrulama sayfası çıkarsa hiçbir şeye
+  tıklamaz ve atlatmaya çalışmaz: birkaç kez bekleyip sayfanın kendiliğinden
+  geçip geçmediğine bakar (bazı kontroller birkaç saniyede kendi kendine biter).
+  Geçmezse bildirim gönderir, siteye birkaç saat hiç istek atmaz (soğuma) ve
+  durur; etkileşimli modda kullanıcının pencerede çözmesini de bekleyebilir.
 * Satıcı adı ve telefon okunmaz; açıklamadaki telefonlar maskelenir.
 
 İki mod vardır:
@@ -28,7 +30,7 @@ import time
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Protocol
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -80,6 +82,9 @@ class Settings:
     incremental_max_pages: int = 5
     fetch_details: bool = True
     max_details_per_run: int = 150
+    challenge_wait_s: float = 15.0      # Doğrulama sayfasında her kontrol öncesi bekleme
+    challenge_checks: int = 2           # Kendiliğinden geçti mi diye kaç kez bakılacak
+    cooldown_hours: float = 6.0         # Geçmezse siteye bu kadar süre istek atılmaz
 
 
 @dataclass
@@ -100,6 +105,9 @@ def load_config(path: str | Path) -> ScanConfig:
         incremental_max_pages=a.get("artimli_max_sayfa", 5),
         fetch_details=a.get("ilan_detayi", True),
         max_details_per_run=a.get("calisma_basina_max_detay", 150),
+        challenge_wait_s=a.get("dogrulama_bekleme_sn", 15.0),
+        challenge_checks=a.get("dogrulama_kontrol_sayisi", 2),
+        cooldown_hours=a.get("engel_sonrasi_bekleme_saat", 6.0),
     )
     searches = [
         Search(
@@ -167,6 +175,11 @@ class BrowserFetcher:
         self._page.wait_for_timeout(1500)
         return self._page.content()
 
+    def recheck(self, wait_s: float) -> str:
+        """Hiçbir şeye dokunmadan bekler ve sayfanın o anki halini döner."""
+        self._page.wait_for_timeout(int(wait_s * 1000))
+        return self._page.content()
+
 
 # --------------------------------------------------------------------------- #
 # Tarayıcı mantığı
@@ -200,7 +213,9 @@ class SahibindenScanner:
                  today: date | None = None, interactive: bool = True,
                  debug_dir: str | Path | None = None,
                  sleep: Callable[[float], None] = time.sleep,
-                 log: Callable[[str], None] = print):
+                 log: Callable[[str], None] = print,
+                 notify: Callable[[str], None] | None = None,
+                 now: Callable[[], datetime] = datetime.now):
         self.conn = conn
         self.fetcher = fetcher
         self.cfg = config
@@ -210,6 +225,8 @@ class SahibindenScanner:
         self.debug_dir = Path(debug_dir) if debug_dir else None
         self.sleep = sleep
         self.log = log
+        self.notify = notify
+        self.now = now
         self.stats = ScanStats()
         self._details_left = self.s.max_details_per_run if self.s.fetch_details else 0
         self._first_request = True
@@ -229,11 +246,20 @@ class SahibindenScanner:
 
         state = page_state(html) if kind == "search" else _detail_state(html)
         if state == "blocked":
+            html, state = self._wait_out_challenge(url, kind)
+        if state == "blocked":
             self._save_debug(html, "engel")
+            until = self.now() + timedelta(hours=self.s.cooldown_hours)
+            db.set_blocked_until(self.conn, SOURCE, until)
+            msg = (f"⚠️ sahibinden.com doğrulama istedi ve kendiliğinden geçmedi. "
+                   f"Tarama durdu; {until:%d.%m %H:%M} öncesinde siteye istek atılmayacak.")
+            if self.notify:
+                self.notify(msg)
             if not self.interactive:
                 raise Blocked(url)
-            input("\n⚠️  Site doğrulama istiyor. Tarayıcı penceresinde doğrulamayı kendiniz "
-                  "tamamlayın, sonra burada Enter'a basın (durdurmak için Ctrl+C)... ")
+            input("\n" + msg + "\nİsterseniz tarayıcı penceresinde doğrulamayı kendiniz tamamlayıp "
+                  "Enter'a basın (durdurmak için Ctrl+C)... ")
+            db.set_blocked_until(self.conn, SOURCE, None)
             html = self.fetcher.fetch(url)
             state = page_state(html) if kind == "search" else _detail_state(html)
             if state == "blocked":
@@ -242,6 +268,29 @@ class SahibindenScanner:
             path = self._save_debug(html, "tanimsiz")
             raise UnrecognizedPage(f"{url} tanınamadı; HTML kaydedildi: {path}")
         return html
+
+    def _wait_out_challenge(self, url: str, kind: str) -> tuple[str, str]:
+        """Doğrulama sayfasının kendiliğinden geçmesini bekler; hiçbir şeye tıklamaz."""
+        html, state = "", "blocked"
+        for i in range(self.s.challenge_checks):
+            self.log(f"  Doğrulama sayfası; {self.s.challenge_wait_s:.0f} sn bekleniyor "
+                     f"({i + 1}/{self.s.challenge_checks})")
+            recheck = getattr(self.fetcher, "recheck", None)
+            if recheck:
+                html = recheck(self.s.challenge_wait_s)
+            else:
+                self.sleep(self.s.challenge_wait_s)
+                html = self.fetcher.fetch(url)
+            state = page_state(html) if kind == "search" else _detail_state(html)
+            if state != "blocked":
+                self.log("  Doğrulama sayfası kendiliğinden geçti, devam ediliyor.")
+                break
+        return html, state
+
+    def _check_cooldown(self) -> None:
+        until = db.get_blocked_until(self.conn, SOURCE)
+        if until and self.now() < until:
+            raise Blocked(f"Önceki engelden sonraki bekleme süresi {until:%d.%m %H:%M}'de bitiyor")
 
     def _save_debug(self, html: str, tag: str) -> Path | None:
         if not self.debug_dir:
@@ -325,6 +374,7 @@ class SahibindenScanner:
     # --- modlar ----------------------------------------------------------- #
 
     def run_incremental(self) -> ScanStats:
+        self._check_cooldown()
         for search in self.cfg.searches:
             self.log(f"[artımlı] {search.name}")
             self._query_pages(search, self.s.incremental_max_pages, True,
@@ -334,6 +384,7 @@ class SahibindenScanner:
         return self.stats
 
     def run_full(self) -> ScanStats:
+        self._check_cooldown()
         for search in self.cfg.searches:
             bands = self._open_cycle(search)
             for lo, hi, cycle_started in bands:

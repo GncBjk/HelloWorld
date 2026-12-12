@@ -12,6 +12,10 @@ sorgu_basina_max_sayfa = 20   # Site bir arama için sınırlı sayfa gösterir
 artimli_max_sayfa = 5         # Günlük taramada en yeni ilanlardan en çok kaç sayfa
 ilan_detayi = true            # Yeni ilanların detayını (hasar, tramer, vites) oku
 calisma_basina_max_detay = 150
+# Doğrulama sayfası çıkarsa: hiçbir şeye tıklanmaz, kendiliğinden geçmesi beklenir.
+dogrulama_bekleme_sn = 15         # Her kontrol öncesi bekleme
+dogrulama_kontrol_sayisi = 2      # Kaç kez kontrol edilecek
+engel_sonrasi_bekleme_saat = 6    # Geçmezse siteye bu kadar süre istek atılmaz
 
 [[arama]]
 ad = "egea"

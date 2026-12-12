@@ -77,6 +77,12 @@ CREATE TABLE IF NOT EXISTS fetch_budget (
     PRIMARY KEY (day, source)
 );
 
+-- Kaynak bazında durum (ör. doğrulama sonrası soğuma süresi)
+CREATE TABLE IF NOT EXISTS source_state (
+    source        TEXT PRIMARY KEY,
+    blocked_until TEXT
+);
+
 -- Birkaç güne yayılabilen tam taramanın ilerlemesi
 CREATE TABLE IF NOT EXISTS full_scan_progress (
     search_name   TEXT NOT NULL,
@@ -253,6 +259,20 @@ def count_page_fetch(conn: sqlite3.Connection, source: str, day: date) -> None:
         "INSERT INTO fetch_budget (day, source, pages) VALUES (?, ?, 1) "
         "ON CONFLICT (day, source) DO UPDATE SET pages = pages + 1",
         (day.isoformat(), source),
+    )
+    conn.commit()
+
+
+def get_blocked_until(conn: sqlite3.Connection, source: str) -> datetime | None:
+    row = conn.execute("SELECT blocked_until FROM source_state WHERE source = ?", (source,)).fetchone()
+    return datetime.fromisoformat(row["blocked_until"]) if row and row["blocked_until"] else None
+
+
+def set_blocked_until(conn: sqlite3.Connection, source: str, until: datetime | None) -> None:
+    conn.execute(
+        "INSERT INTO source_state (source, blocked_until) VALUES (?, ?) "
+        "ON CONFLICT (source) DO UPDATE SET blocked_until = excluded.blocked_until",
+        (source, until.isoformat(timespec="seconds") if until else None),
     )
     conn.commit()
 

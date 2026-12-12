@@ -225,3 +225,53 @@ def test_details_fetched_for_new_listings(conn):
     assert row["painted_parts"] == 2 and row["tramer_tl"] == 18_500
     assert row["transmission"] == "Manuel" and row["seller_type"] == "Sahibinden"
     assert row["model_key"] == "fiat|egea|1.4 fire urban"
+
+
+class ClearingSite(FakeSite):
+    """İlk istekte doğrulama sayfası gösterir, beklenince kendiliğinden geçer."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.rechecks = 0
+
+    def fetch(self, url):
+        if not self.urls:
+            self.urls.append(url)
+            self._last = url
+            return BLOCK_HTML
+        return super().fetch(url)
+
+    def recheck(self, wait_s):
+        self.rechecks += 1
+        return super().fetch(self._last)
+
+
+def test_challenge_that_clears_by_itself_continues(conn):
+    site = ClearingSite(_rows(1))
+    stats = _scanner(conn, site, _cfg()).run_incremental()
+    assert site.rechecks == 1
+    assert stats.new == 1
+
+
+def test_persistent_challenge_notifies_and_cools_down(conn):
+    from datetime import datetime
+    messages = []
+    clock = [datetime(2026, 12, 12, 10, 0)]
+    site = FakeSite(_rows(3), blocked=True)
+    sc = _scanner(conn, site, _cfg(), notify=messages.append, now=lambda: clock[0])
+    with pytest.raises(Blocked):
+        sc.run_incremental()
+    assert len(messages) == 1 and "doğrulama" in messages[0]
+    requests_before = len(site.urls)
+
+    # 2 saat sonra: soğuma sürüyor, siteye hiç istek atılmaz
+    clock[0] = datetime(2026, 12, 12, 12, 0)
+    site.blocked = False
+    with pytest.raises(Blocked):
+        _scanner(conn, site, _cfg(), now=lambda: clock[0]).run_incremental()
+    assert len(site.urls) == requests_before
+
+    # 7 saat sonra: soğuma bitti, tarama normal devam eder
+    clock[0] = datetime(2026, 12, 12, 17, 0)
+    stats = _scanner(conn, site, _cfg(), now=lambda: clock[0]).run_incremental()
+    assert stats.new == 3

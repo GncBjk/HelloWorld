@@ -127,7 +127,7 @@ def cmd_collect(args) -> None:
         config.searches = [s for s in config.searches if s.name in args.only.split(",")]
     with BrowserFetcher(args.profile, headless=args.headless) as fetcher:
         scanner = SahibindenScanner(conn, fetcher, config, interactive=not args.unattended,
-                                    debug_dir=args.debug_dir)
+                                    debug_dir=args.debug_dir, notify=default_notifier().send)
         try:
             stats = scanner.run_full() if args.mode == "full" else scanner.run_incremental()
         except BudgetExhausted:
