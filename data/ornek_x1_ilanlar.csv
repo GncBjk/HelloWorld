@@ -1,0 +1,17 @@
+# Örnek veri: 2025 BMW X1 xDrive25e M Sport ilanları (arabam.com, Borusan Next, otomol.com).
+# Aralık 2026'da web aramasıyla derlendi; ilanların hâlâ yayında olduğu doğrulanmadı.
+# listed_at: bilinen ilan tarihleri gerçek; bilinmeyenler 2026-11-01 olarak YAKLAŞIK girildi.
+# Son satır (2.250.000 TL) aykırı ilandır; botun onu "şüpheli" işaretlemesi beklenir.
+source,source_id,brand,model,trim,year,km,price,fuel,transmission,color,seller_type,city,painted_parts,replaced_parts,tramer_tl,heavy_damage,features,listed_at,url
+arabam,39981455,BMW,X1,xDrive25e M Sport,2025,6190,4395000,hibrit,otomatik,yeşil,galeri,Denizli,0,0,0,,,2026-04-26,https://www.arabam.com/ilan/galeriden-satilik-bmw-x1-20d-xdrive-m-sport/bmw-yetkili-servisinden-bmw-x1-xdrive25e-m-sport-245-bg/39981455
+arabam,ornek-6861,BMW,X1,xDrive25e M Sport,2025,6861,4380000,hibrit,otomatik,gri,,,0,0,0,,,2026-11-01,https://www.arabam.com/ikinci-el/arazi-suv-pick-up/bmw-x1-x-drive-25-e-m-sport
+borusannext,ornek-7203,BMW,X1,xDrive25e M Sport,2025,7203,4375000,hibrit,otomatik,,kurumsal,,0,0,0,,,2026-11-01,https://borusannext.com.tr/araba-al/bmw/x1
+arabam,ornek-10000,BMW,X1,xDrive25e M Sport,2025,10000,4250000,hibrit,otomatik,,,Bursa,0,0,0,,,2026-11-01,https://www.arabam.com/ikinci-el/arazi-suv-pick-up/bmw-x1-x-drive-25-e-m-sport
+arabam,38530178,BMW,X1,xDrive25e M Sport,2025,13000,4350000,hibrit,otomatik,gri,galeri,Kayseri,0,0,0,,,2026-11-01,https://www.arabam.com/ilan/galeriden-satilik-bmw-x1-xdrive25e-m-sport/kumru-otomotiv-den-2025-x1-plug-in-hybrid-xdrive25e-245hp-m-sport/38530178
+arabam,ornek-13000b,BMW,X1,xDrive25e M Sport,2025,13000,4360000,hibrit,otomatik,beyaz,,,0,0,0,,,2026-11-01,https://www.arabam.com/ikinci-el/arazi-suv-pick-up/bmw-x1-x-drive-25-e-m-sport
+borusannext,ornek-13307,BMW,X1,xDrive25e M Sport,2025,13307,4380000,hibrit,otomatik,,kurumsal,,0,0,0,,,2026-11-01,https://borusannext.com.tr/araba-al/bmw/x1
+borusannext,ornek-15765,BMW,X1,xDrive25e M Sport,2025,15765,4040000,hibrit,otomatik,,kurumsal,İstanbul,0,0,0,,,2026-11-01,https://borusannext.com.tr/araba-al/bmw/x1
+arabam,36972154,BMW,X1,xDrive25e M Sport,2025,16500,4150000,hibrit,otomatik,beyaz,sahibinden,Ankara,0,0,0,,,2026-01-19,https://www.arabam.com/ilan/sahibinden-satilik-bmw-x1-xdrive25e-m-sport/sahibinden-bmw-x1-xdrive25e-m-sport-2025-model/36972154
+arabam,41215963,BMW,X1,xDrive25e M Sport,2025,24000,4430000,hibrit,otomatik,gri,galeri,Antalya,0,0,0,,,2026-06-12,https://www.arabam.com/ilan/galeriden-satilik-bmw-x1-xdrive25e-m-sport/bmw-x1-4x4-fark-arayanlara-en-dolusu-m-koltuk-harman-head-up/41215963
+borusannext,ornek-52806,BMW,X1,xDrive25e M Sport,2025,52806,4208000,hibrit,otomatik,,kurumsal,Kocaeli,0,0,0,,,2026-11-01,https://borusannext.com.tr/araba-al/bmw/x1
+otomol,ornek-24706,BMW,X1,xDrive25e M Sport,2025,24706,2250000,hibrit,,,,,0,0,0,,,2026-11-01,https://www.otomol.com/bmw-x1
