@@ -1,7 +1,7 @@
 """sahibinden.com sayfalarını ayrıştırma (ağ erişimi yok, sadece HTML -> veri).
 
-UYARI: Seçiciler sitenin bilinen yapısına göre yazıldı, canlı sayfada henüz
-doğrulanmadı. Site değişirse ya da bir alan boş gelirse, sayfayı kaydedip
+UYARI: İlan detay sayfası seçicileri gerçek bir sayfayla doğrulandı (Aralık 2026);
+arama sonuç sayfası seçicileri henüz doğrulanmadı. Site değişirse ya da bir alan boş gelirse, sayfayı kaydedip
 `firsat parse-html sayfa.html` ile neyin okunduğunu kontrol edin ve
 aşağıdaki SELECTORS sözlüğünü güncelleyin.
 
@@ -27,9 +27,20 @@ SELECTORS = {
     "row_price": "td.searchResultsPriceValue",
     "row_date": "td.searchResultsDateValue",
     "row_location": "td.searchResultsLocationValue",
-    "detail_info_items": "ul.classifiedInfoList li",
-    "detail_price": "div.classifiedInfo h3, div.classifiedInfo .classified-price-wrapper",
+    # Doğrulandı: <dl class="classifiedInfoList"><div class="classifiedInfoItem"><dt>..</dt><dd>..</dd>
+    "detail_info_items": ".classifiedInfoList .classifiedInfoItem, ul.classifiedInfoList li",
+    "detail_price": "h3.classifiedPriceValue, div.classifiedInfo h3",
     "detail_description": "#classifiedDescription",
+    # Doğrulandı: <div class="car-parts"><div class="rear-hood painted-new">...
+    "damage_parts": ".car-parts > div",
+}
+
+# Parça diyagramındaki durum sınıfları
+DAMAGE_CLASSES = {
+    "painted-new": "painted",
+    "local-painted-new": "local",
+    "changed-new": "replaced",
+    "original-new": "original",
 }
 
 # Engelleme / doğrulama sayfasını tanımak için ipuçları (küçük harfle)
@@ -37,6 +48,7 @@ BLOCK_HINTS = (
     "olağan dışı", "olağandışı", "otomatik erişim", "robot olmadığınızı",
     "güvenlik doğrulaması", "captcha", "access denied", "just a moment",
 )
+LOGIN_TITLE_HINTS = ("giriş", "üye girişi", "login")
 EMPTY_HINTS = ("sonuç bulunamadı", "aradığınız kriterlere uygun ilan bulunamadı")
 
 MONTHS = {
@@ -77,8 +89,14 @@ def mask_phones(text: str) -> str:
     return _PHONE_RE.sub("[telefon]", text)
 
 
+def is_login_page(soup: BeautifulSoup) -> bool:
+    title = _text(soup.title).casefold()
+    has_password = soup.select_one("input[type=password]") is not None
+    return has_password and any(h in title for h in LOGIN_TITLE_HINTS)
+
+
 def page_state(html: str) -> str:
-    """'results' / 'empty' / 'blocked' / 'unknown'"""
+    """'results' / 'empty' / 'blocked' / 'login' / 'unknown'"""
     soup = BeautifulSoup(html, "html.parser")
     if soup.select_one(SELECTORS["result_table"]) and soup.select(SELECTORS["result_rows"]):
         return "results"
@@ -86,6 +104,8 @@ def page_state(html: str) -> str:
     title = _text(soup.title).casefold()
     if any(h in low or h in title for h in BLOCK_HINTS):
         return "blocked"
+    if is_login_page(soup) or (title.startswith("sahibinden.com giriş")):
+        return "login"
     if any(h in low for h in EMPTY_HINTS) or soup.select_one(SELECTORS["result_table"]):
         return "empty"
     return "unknown"
@@ -203,6 +223,20 @@ def _count_parts_from_sections(soup: BeautifulSoup) -> tuple[int | None, int | N
     return counts["painted"], counts["replaced"]
 
 
+def _count_parts_from_diagram(soup: BeautifulSoup) -> dict[str, int] | None:
+    """İlan sayfasındaki araç parça diyagramından boya/değişen sayısı."""
+    parts = soup.select(SELECTORS["damage_parts"])
+    if not parts:
+        return None
+    counts = {"painted": 0, "local": 0, "replaced": 0, "original": 0}
+    for part in parts:
+        for cls in part.get("class") or []:
+            if cls in DAMAGE_CLASSES:
+                counts[DAMAGE_CLASSES[cls]] += 1
+                break
+    return counts
+
+
 def _parse_tramer(text: str) -> float:
     m = _TRAMER_RE.search(text)
     if not m:
@@ -219,10 +253,12 @@ def _parse_tramer(text: str) -> float:
 def parse_detail_page(html: str) -> Detail:
     soup = BeautifulSoup(html, "html.parser")
     d = Detail()
-    for li in soup.select(SELECTORS["detail_info_items"]):
-        label = _text(li.find("strong"))
-        value = _text(li.find("span")) if li.find("span") else _text(li).replace(label, "", 1).strip()
-        if label:
+    for item in soup.select(SELECTORS["detail_info_items"]):
+        label_el = item.find("dt") or item.find("strong")
+        value_el = item.find("dd") or item.find("span")
+        label = _text(label_el)
+        value = _text(value_el) if value_el else _text(item).replace(label, "", 1).strip()
+        if label and label not in d.info:
             d.info[label] = value
     d.price = parse_number(_text(soup.select_one(SELECTORS["detail_price"]))) or None
     d.description = mask_phones(_text(soup.select_one(SELECTORS["detail_description"])))
@@ -230,8 +266,15 @@ def parse_detail_page(html: str) -> Detail:
     hv = d.info.get("Ağır Hasar Kayıtlı", "").casefold()
     d.heavy_damage = hv.startswith("evet")
 
+    diagram = _count_parts_from_diagram(soup)
     painted, replaced = _count_parts_from_sections(soup)
-    if painted is not None or replaced is not None:
+    if diagram is not None:
+        # Lokal boya da boyalı sayılır (ihtiyatlı: değeri düşük tahmin etmek
+        # yanlış "fırsat" alarmından iyidir)
+        d.painted_parts = diagram["painted"] + diagram["local"]
+        d.replaced_parts = diagram["replaced"]
+        d.damage_source = "diyagram"
+    elif painted is not None or replaced is not None:
         d.painted_parts, d.replaced_parts = painted or 0, replaced or 0
         d.damage_source = "bolum"
     else:

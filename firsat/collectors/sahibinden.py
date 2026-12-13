@@ -175,6 +175,9 @@ class BrowserFetcher:
         self._page.wait_for_timeout(1500)
         return self._page.content()
 
+    def open(self, url: str) -> None:
+        self._page.goto(url, wait_until="domcontentloaded", timeout=60_000)
+
     def recheck(self, wait_s: float) -> str:
         """Hiçbir şeye dokunmadan bekler ve sayfanın o anki halini döner."""
         self._page.wait_for_timeout(int(wait_s * 1000))
@@ -188,6 +191,10 @@ class BrowserFetcher:
 
 class Blocked(Exception):
     """Site doğrulama/engel sayfası gösterdi."""
+
+
+class LoginRequired(Exception):
+    """Site giriş sayfasına yönlendirdi."""
 
 
 class BudgetExhausted(Exception):
@@ -245,6 +252,19 @@ class SahibindenScanner:
         self.stats.pages += 1
 
         state = page_state(html) if kind == "search" else _detail_state(html)
+        if state == "login":
+            self._save_debug(html, "giris")
+            msg = ("🔑 sahibinden.com giriş istiyor. `firsat login` ile botun tarayıcısında "
+                   "bir kez giriş yapın.")
+            if self.notify:
+                self.notify(msg)
+            if not self.interactive:
+                raise LoginRequired(url)
+            input("\n" + msg + "\nŞimdi açık pencerede giriş yapıp Enter'a basabilirsiniz... ")
+            html = self.fetcher.fetch(url)
+            state = page_state(html) if kind == "search" else _detail_state(html)
+            if state == "login":
+                raise LoginRequired(url)
         if state == "blocked":
             html, state = self._wait_out_challenge(url, kind)
         if state == "blocked":
@@ -344,7 +364,7 @@ class SahibindenScanner:
         db.apply_detail(
             self.conn, SOURCE, source_id,
             trim=info.get("Model") or None,
-            fuel=info.get("Yakıt Tipi") or info.get("Yakıt", ""),
+            fuel=info.get("Yakıt / Motor Tipi") or info.get("Yakıt Tipi") or info.get("Yakıt", ""),
             transmission=info.get("Vites Tipi") or info.get("Vites", ""),
             seller_type=info.get("Kimden", ""),
             painted_parts=d.painted_parts, replaced_parts=d.replaced_parts,
@@ -440,10 +460,12 @@ class SahibindenScanner:
 
 
 def _detail_state(html: str) -> str:
-    from .sahibinden_parse import BLOCK_HINTS, SELECTORS, BeautifulSoup
+    from .sahibinden_parse import BLOCK_HINTS, SELECTORS, BeautifulSoup, is_login_page
     soup = BeautifulSoup(html, "html.parser")
     if soup.select(SELECTORS["detail_info_items"]):
         return "results"
+    if is_login_page(soup):
+        return "login"
     low = soup.get_text(" ", strip=True).casefold()
     if any(h in low for h in BLOCK_HINTS):
         return "blocked"

@@ -290,3 +290,48 @@ def test_inspect_html_summarizes_structure():
     assert "İlan kartı/satırı adayı" in out and "searchResultsItem" in out
     out = inspect(DETAIL_HTML)
     assert "'İlan No' yolu" in out and "0532" not in out
+
+
+# --------------------------------------------------------------------------- #
+# Gerçek sayfa yapısı (tests/fixtures)
+# --------------------------------------------------------------------------- #
+
+from pathlib import Path
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def test_real_detail_structure():
+    d = parse_detail_page((FIXTURES / "detay_gercek_yapi.html").read_text(encoding="utf-8"))
+    assert d.price == 1_029_000
+    assert d.info["Model"] == "1.6 Multijet Easy"
+    assert d.info["Yakıt / Motor Tipi"] == "Dizel"
+    assert d.info["Vites"] == "Otomatik"
+    assert d.info["Kimden"] == "Galeriden"
+    assert parse_tr_date(d.info["İlan Tarihi"]) == date(2026, 12, 12)
+    # Diyagram: sağ arka kapı, sağ arka çamurluk, bagaj kapağı boyalı
+    assert (d.painted_parts, d.replaced_parts, d.damage_source) == (3, 0, "diyagram")
+    assert not d.heavy_damage
+    assert "0532" not in d.description
+
+
+def test_login_page_is_recognized():
+    html = ("<html><head><title>sahibinden.com Giriş</title></head><body>"
+            "<form><input type='text' name='username'><input type='password'></form></body></html>")
+    assert page_state(html) == "login"
+
+
+def test_login_page_stops_unattended_run(conn):
+    from firsat.collectors.sahibinden import LoginRequired
+    login = ("<html><head><title>sahibinden.com Giriş</title></head><body>"
+             "<input type='password'></body></html>")
+
+    class LoginSite(FakeSite):
+        def fetch(self, url):
+            self.urls.append(url)
+            return login
+
+    msgs = []
+    with pytest.raises(LoginRequired):
+        _scanner(conn, LoginSite(_rows(1)), _cfg(), notify=msgs.append).run_incremental()
+    assert msgs and "giriş" in msgs[0]

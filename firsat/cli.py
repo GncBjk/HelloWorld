@@ -117,8 +117,8 @@ def cmd_scan(args) -> None:
 
 def cmd_collect(args) -> None:
     from .collectors.sahibinden import (
-        BrowserFetcher, Blocked, BudgetExhausted, SahibindenScanner, UnrecognizedPage,
-        load_config,
+        BrowserFetcher, Blocked, BudgetExhausted, LoginRequired, SahibindenScanner,
+        UnrecognizedPage, load_config,
     )
 
     conn = db.connect(args.db)
@@ -132,6 +132,8 @@ def cmd_collect(args) -> None:
             stats = scanner.run_full() if args.mode == "full" else scanner.run_incremental()
         except BudgetExhausted:
             print("Günlük sayfa bütçesi doldu; kalan iş bir sonraki çalıştırmada devam edecek.")
+        except LoginRequired:
+            print("Site giriş istiyor. Önce `firsat login` ile botun tarayıcısında giriş yapın.")
         except Blocked as exc:
             print(f"Site doğrulama/engel gösterdi, tarama durduruldu: {exc}")
         except UnrecognizedPage as exc:
@@ -146,6 +148,16 @@ def cmd_collect(args) -> None:
     if args.then_scan:
         cmd_build_reference(argparse.Namespace(db=args.db, as_of=None))
         cmd_scan(args)
+
+
+def cmd_login(args) -> None:
+    """Botun tarayıcısını açar; kullanıcı kendi hesabıyla giriş yapar, çerezler profilde kalır."""
+    from .collectors.sahibinden import BrowserFetcher
+
+    with BrowserFetcher(args.profile, headless=False) as fetcher:
+        fetcher.open("https://secure.sahibinden.com/giris")
+        input("Açılan pencerede sahibinden.com hesabınızla giriş yapın, sonra burada Enter'a basın... ")
+    print(f"Oturum kaydedildi: {args.profile}")
 
 
 def cmd_parse_html(args) -> None:
@@ -230,6 +242,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--then-scan", action="store_true",
                    help="Bitince referansı yeniden hesapla ve fırsatları bildir")
     s.set_defaults(func=cmd_collect)
+
+    s = sub.add_parser("login", help="Botun tarayıcısında sahibinden.com'a giriş yap (bir kez)")
+    s.add_argument("--profile", default="~/.firsat/tarayici", help="Tarayıcı profil klasörü")
+    s.set_defaults(func=cmd_login)
 
     s = sub.add_parser("parse-html", help="Kaydedilmiş sayfadan okunan alanları göster")
     s.add_argument("path")

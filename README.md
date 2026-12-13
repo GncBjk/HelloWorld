@@ -112,6 +112,10 @@ IP'lerini engelliyor). Davranışı:
 pip install -e ".[dev,toplayici]"
 playwright install chromium
 
+# 0) sahibinden.com arama sonuçları için giriş istiyor. Botun tarayıcısında
+#    kendi hesabınızla bir kez giriş yapın (oturum ~/.firsat/tarayici'da kalır):
+firsat login
+
 # 1) Seçici kontrolü: sahibinden.com'da bir Egea arama sayfasını ve bir ilan
 #    sayfasını tarayıcıdan "Farklı kaydet" (yalnızca HTML) ile kaydedin, sonra:
 firsat parse-html egea_arama.html
