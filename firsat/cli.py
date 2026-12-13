@@ -152,7 +152,7 @@ def cmd_parse_html(args) -> None:
     """Kaydedilmiş bir sahibinden sayfasından neyin okunduğunu gösterir (seçici testi)."""
     from .collectors.sahibinden_parse import page_state, parse_detail_page, parse_search_page
 
-    html = open(args.path, encoding="utf-8").read()
+    html = open(args.path, encoding="utf-8", errors="replace").read()
     rows = parse_search_page(html)
     if rows:
         print(f"Arama sayfası ({page_state(html)}): {len(rows)} ilan")
@@ -171,6 +171,13 @@ def cmd_parse_html(args) -> None:
         print(f"  Açıklama: {d.description[:300]}")
         return
     print(f"Tanınmadı (durum: {page_state(html)}). Seçiciler güncellenmeli.")
+
+
+def cmd_inspect_html(args) -> None:
+    """Sayfanın yapısını özetler; seçicileri güncellemek için bu çıktıyı paylaşın."""
+    from .collectors.inspect_html import inspect
+
+    print(inspect(open(args.path, encoding="utf-8", errors="replace").read()))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -228,6 +235,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("path")
     s.add_argument("--limit", type=int, default=10)
     s.set_defaults(func=cmd_parse_html)
+
+    s = sub.add_parser("inspect-html", help="Kaydedilmiş sayfanın yapısını özetle (seçici güncellemesi için)")
+    s.add_argument("path")
+    s.set_defaults(func=cmd_inspect_html)
     return p
 
 

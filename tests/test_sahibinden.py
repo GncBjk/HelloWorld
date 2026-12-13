@@ -275,3 +275,18 @@ def test_persistent_challenge_notifies_and_cools_down(conn):
     clock[0] = datetime(2026, 12, 12, 17, 0)
     stats = _scanner(conn, site, _cfg(), now=lambda: clock[0]).run_incremental()
     assert stats.new == 3
+
+
+def test_tramer_text_without_number_does_not_crash():
+    html = DETAIL_HTML.replace("tramer 18.500 TL", "tramer kaydı yok. Aracım temiz")
+    assert parse_detail_page(html).tramer_tl == 0.0
+    html = DETAIL_HTML.replace("tramer 18.500 TL", "Tramer: 12 bin")
+    assert parse_detail_page(html).tramer_tl == 12_000
+
+
+def test_inspect_html_summarizes_structure():
+    from firsat.collectors.inspect_html import inspect
+    out = inspect(search_html(_rows(4)))
+    assert "İlan kartı/satırı adayı" in out and "searchResultsItem" in out
+    out = inspect(DETAIL_HTML)
+    assert "'İlan No' yolu" in out and "0532" not in out

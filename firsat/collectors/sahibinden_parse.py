@@ -183,7 +183,7 @@ _PART_SECTION_RE = {
     "painted": re.compile(r"(lokal\s+)?boyal[ıi]\s+par[çc]alar", re.I),
     "replaced": re.compile(r"de[ğg]i[şs](en|mi[şs])\s+par[çc]alar", re.I),
 }
-_TRAMER_RE = re.compile(r"tramer[^\d]{0,25}([\d.]+(?:[.,]\d+)?)\s*(bin|b|tl|₺)?", re.I)
+_TRAMER_RE = re.compile(r"tramer[^\d]{0,25}?(\d[\d.]*(?:,\d+)?)\s*(bin|b|tl|₺)?", re.I)
 _CLEAN_RE = re.compile(r"\b(hatas[ıi]z|boyas[ıi]z|de[ğg]i[şs]ensiz|tramersiz)\b", re.I)
 
 
@@ -207,7 +207,10 @@ def _parse_tramer(text: str) -> float:
     m = _TRAMER_RE.search(text)
     if not m:
         return 0.0
-    num = float(m.group(1).replace(".", "").replace(",", "."))
+    try:
+        num = float(m.group(1).replace(".", "").replace(",", "."))
+    except ValueError:
+        return 0.0
     if (m.group(2) or "").casefold() in ("bin", "b") or num < 1000:
         num *= 1000      # "tramer 12 bin" ya da "tramer 12"
     return num
